@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  vllm:
+    image: vllm/vllm-openai:nightly-aarch64
+    container_name: vllm-node
+    network_mode: "host"
+    ipc: "host"
+    shm_size: '60gb'
+    privileged: true
+    restart: always
+    
+    # --- CRITICAL FIX 1: OVERRIDE DEFAULT ENTRYPOINT ---
+    entrypoint: /bin/bash
+
+    # --- CRITICAL FIX 2: GPU ACCESS ---
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    volumes:
+      - /raid/llm-data/models:/models
+      - /usr/local/cuda/bin:/usr/local/cuda/host-bin:ro
+    environment:
+      # --- NETWORK CONFIG ---
+      - VLLM_HOST_IP=${NODE_IP}
+      - NCCL_SOCKET_IFNAME=enp1s0f0np0
+      - GLOO_SOCKET_IFNAME=enp1s0f0np0
+      - NCCL_IB_DISABLE=1
+      - NCCL_P2P_DISABLE=1
+      - NCCL_DEBUG=INFO
+      - GLOO_SOCKET_FAMILY=INET
+      - NCCL_SOCKET_FAMILY=AF_INET
+      - RAY_GRPC_ENABLE_IPV6=0
+      
+      # --- STABILITY & HARDWARE ---
+      - TRITON_PTXAS_PATH=/usr/local/cuda/host-bin/ptxas
+      - VLLM_USE_V1=0
+      - VLLM_ENABLE_V1_ENGINE=0
+      - RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1
+      - RAY_memory_monitor_refresh_ms=0
+      - VLLM_RPC_TIMEOUT=1200
+      
+    command: -c "sleep infinity"
