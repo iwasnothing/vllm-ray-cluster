@@ -190,57 +190,27 @@ docker-compose run -d --name vllm-head vllm \
 
 ### Docker Compose Environment Variables
 
-#### `VLLM_USE_V1=0` / `VLLM_ENABLE_V1_ENGINE=0`
-**Issue**: Engine crashes due to experimental V1 engine incompatibility with distributed architecture on Blackwell GB10 GPUs, resulting in EngineCore failures.  
-**Solution**: Force legacy V0 engine execution path.
-
-#### `NCCL_IB_DISABLE=1`
-**Issue**: System attempts to use InfiniBand (RDMA) protocols over Ethernet interface, causing immediate communication failures.  
-**Solution**: Disable InfiniBand transport, forcing TCP/IP communication.
-
-#### `GLOO_SOCKET_FAMILY=INET`
-**Issue**: PyTorch TCPStore attempts IPv6 connection using unconfigured addresses (e.g., `fdff:ffff...`) on private link.  
-**Solution**: Explicitly configure IPv4-only socket family.
-
-#### `RAY_memory_monitor_refresh_ms=0`
-**Issue**: Ray's memory monitor terminates workers when RAM utilization exceeds 95%. Model loading requires 100% RAM utilization with overflow into swap space.  
-**Solution**: Disable memory monitoring to allow full RAM utilization.
-
-#### `deploy.resources.reservations.devices: [gpu]`
-**Issue**: Docker Compose does not automatically apply `--gpus all` flag, resulting in `libcuda.so` errors and GPU inaccessibility.  
-**Solution**: Explicitly configure GPU device reservation in Docker Compose YAML.
-
-#### `TRITON_PTXAS_PATH=/usr/local/cuda/host-bin/ptxas`
-**Issue**: Containerized CUDA toolkits may be stripped or version-mismatched with host Blackwell drivers, causing Triton compilation failures with "File not found" errors.  
-**Solution**: Mount host CUDA binaries and explicitly set PTX assembler path.
-
-#### `RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1`
-**Issue**: Ray's default behavior masks GPU visibility from vLLM, causing vLLM to fail GPU detection. vLLM requires direct GPU access for proper initialization.  
-**Solution**: Prevent Ray from modifying `CUDA_VISIBLE_DEVICES`, allowing vLLM direct GPU access.
-
-#### `VLLM_RPC_TIMEOUT=1200`
-**Issue**: Default 60-second RPC timeout causes head node to assume worker failure during disk-intensive model loading, resulting in cluster-wide TimeoutError.  
-**Solution**: Extend timeout to 1200 seconds (20 minutes) to accommodate model loading operations.
+| Configuration | Issue | Solution |
+|--------------|-------|----------|
+| `VLLM_USE_V1=0` / `VLLM_ENABLE_V1_ENGINE=0` | Engine crashes due to experimental V1 engine incompatibility with distributed architecture on Blackwell GB10 GPUs, resulting in EngineCore failures. | Force legacy V0 engine execution path. |
+| `NCCL_IB_DISABLE=1` | System attempts to use InfiniBand (RDMA) protocols over Ethernet interface, causing immediate communication failures. | Disable InfiniBand transport, forcing TCP/IP communication. |
+| `GLOO_SOCKET_FAMILY=INET` | PyTorch TCPStore attempts IPv6 connection using unconfigured addresses (e.g., `fdff:ffff...`) on private link. | Explicitly configure IPv4-only socket family. |
+| `RAY_memory_monitor_refresh_ms=0` | Ray's memory monitor terminates workers when RAM utilization exceeds 95%. Model loading requires 100% RAM utilization with overflow into swap space. | Disable memory monitoring to allow full RAM utilization. |
+| `deploy.resources.reservations.devices: [gpu]` | Docker Compose does not automatically apply `--gpus all` flag, resulting in `libcuda.so` errors and GPU inaccessibility. | Explicitly configure GPU device reservation in Docker Compose YAML. |
+| `TRITON_PTXAS_PATH=/usr/local/cuda/host-bin/ptxas` | Containerized CUDA toolkits may be stripped or version-mismatched with host Blackwell drivers, causing Triton compilation failures with "File not found" errors. | Mount host CUDA binaries and explicitly set PTX assembler path. |
+| `RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1` | Ray's default behavior masks GPU visibility from vLLM, causing vLLM to fail GPU detection. vLLM requires direct GPU access for proper initialization. | Prevent Ray from modifying `CUDA_VISIBLE_DEVICES`, allowing vLLM direct GPU access. |
+| `VLLM_RPC_TIMEOUT=1200` | Default 60-second RPC timeout causes head node to assume worker failure during disk-intensive model loading, resulting in cluster-wide TimeoutError. | Extend timeout to 1200 seconds (20 minutes) to accommodate model loading operations. |
 
 ### vLLM Startup Parameters
 
-#### `--tensor-parallel-size 2`
-Distributes model computation across 2 GPUs, creating a unified virtual GPU for inference.
-
-#### `--trust-remote-code`
-Required for Qwen models that utilize custom Python implementations for tokenization and modeling layers.
-
-#### `--quantization gptq`
-Specifies GPTQ quantization format for the Int4 (4-bit) model variant, ensuring correct kernel selection for efficient weight decompression.
-
-#### `--distributed-executor-backend ray`
-Forces vLLM to use Ray's distributed executor instead of custom kernels optimized for InfiniBand, which are incompatible with Ethernet-based Blackwell deployments.
-
-#### `--disable-custom-all-reduce`
-Disables vLLM's custom all-reduce implementation, falling back to standard NCCL communication paths for improved stability.
-
-#### `--enforce-eager`
-Disables CUDA graph capture (eager execution mode) due to known driver bugs in Blackwell GB200/GB10 chips that cause segmentation faults or core dumps during graph capture in distributed configurations.
+| Configuration | Description |
+|--------------|-------------|
+| `--tensor-parallel-size 2` | Distributes model computation across 2 GPUs, creating a unified virtual GPU for inference. |
+| `--trust-remote-code` | Required for Qwen models that utilize custom Python implementations for tokenization and modeling layers. |
+| `--quantization gptq` | Specifies GPTQ quantization format for the Int4 (4-bit) model variant, ensuring correct kernel selection for efficient weight decompression. |
+| `--distributed-executor-backend ray` | Forces vLLM to use Ray's distributed executor instead of custom kernels optimized for InfiniBand, which are incompatible with Ethernet-based Blackwell deployments. |
+| `--disable-custom-all-reduce` | Disables vLLM's custom all-reduce implementation, falling back to standard NCCL communication paths for improved stability. |
+| `--enforce-eager` | Disables CUDA graph capture (eager execution mode) due to known driver bugs in Blackwell GB200/GB10 chips that cause segmentation faults or core dumps during graph capture in distributed configurations. |
 
 ## Performance Benchmarks
 
